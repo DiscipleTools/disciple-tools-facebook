@@ -310,6 +310,7 @@ class Disciple_Tools_Facebook_Sync {
             return;
         }
         update_post_meta( $contact_id, 'record_picture', $uploaded['uploaded_key'] );
+        update_post_meta( $contact_id, 'facebook_profile_pic_key', $uploaded['uploaded_key'] );
     }
 
 

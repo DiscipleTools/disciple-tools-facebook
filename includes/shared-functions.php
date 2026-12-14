@@ -90,6 +90,21 @@ function dt_facebook_delete_data( string $post_type, int $post_id, bool $check_p
     $wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->postmeta WHERE post_id = %s AND meta_key = 'facebook_data'", $post_id ) );
     //delete comments with type facebook
     $wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->comments WHERE comment_post_ID = %s AND comment_type = 'facebook'", $post_id ) );
+    //delete the Facebook profile links
+    $wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->postmeta WHERE post_id = %d AND meta_key LIKE %s", $post_id, $wpdb->esc_like( 'contact_facebook' ) . '%' ) );
+
+    //delete the profile picture copied from Facebook; pictures stored before facebook_profile_pic_key existed are known by facebook_profile_pic_checked
+    $picture_key = get_post_meta( $post_id, 'record_picture', true );
+    $facebook_picture_key = get_post_meta( $post_id, 'facebook_profile_pic_key', true );
+    $is_facebook_picture = !empty( $facebook_picture_key ) ? $picture_key === $facebook_picture_key : !empty( get_post_meta( $post_id, 'facebook_profile_pic_checked', true ) );
+    if ( !empty( $picture_key ) && $is_facebook_picture ) {
+        if ( class_exists( 'DT_Storage_API' ) && DT_Storage_API::is_enabled() ) {
+            DT_Storage_API::delete_file( $picture_key );
+        }
+        delete_post_meta( $post_id, 'record_picture' );
+    }
+    delete_post_meta( $post_id, 'facebook_profile_pic_key' );
+    delete_post_meta( $post_id, 'facebook_profile_pic_checked' );
 
     //add comment that facebook data was deleted
     DT_Posts::add_post_comment( 'contacts', $post_id, 'Facebook data deleted by request.', 'comment', [], $check_permissions );
