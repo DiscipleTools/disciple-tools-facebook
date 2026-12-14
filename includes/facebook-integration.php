@@ -159,7 +159,7 @@ class Disciple_Tools_Facebook_Integration {
                                     if ( item['ID'] && item['name'] && item['post_type'] ) {
                                         results_tbody.append(`
                                                 <tr>
-                                                    <td><a href="${url_root}${item['post_type']}/${item['ID']}" target="_blank">${ item['name'] }</a></td>
+                                                    <td><a href="${url_root}${item['post_type']}/${item['ID']}" target="_blank">${ jQuery('<div>').text(item['name']).html() }</a></td>
                                                     <td>${ item['app_scoped_ids'] ? Object.keys(item['app_scoped_ids']).join(', ') : '' }</td>
                                                     <td colspan="2" style="text-align: right;">
                                                         <button class="button data-request-id-search-action-but" data-action="del-data" data-post_type="${item['post_type']}" data-post_id="${item['ID']}">${ delete_data_label }</button>
