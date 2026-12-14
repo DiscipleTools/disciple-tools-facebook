@@ -15,8 +15,26 @@ class Disciple_Tools_Facebook_Api {
         return $app_secret_proof;
     }
 
-    public static function get_all_with_pagination( $url ) {
-        $request = wp_remote_get( $url );
+    // Only Facebook's own https hosts are fetched; Graph paging and picture URLs come from Graph responses
+    public static function is_facebook_url( $url ): bool {
+        $parts = wp_parse_url( (string) $url );
+        if ( empty( $parts['host'] ) || ( $parts['scheme'] ?? '' ) !== 'https' || isset( $parts['port'] ) ) {
+            return false;
+        }
+        $host = strtolower( $parts['host'] );
+        foreach ( [ 'facebook.com', 'fbcdn.net', 'fbsbx.com' ] as $domain ) {
+            if ( $host === $domain || substr( $host, -strlen( '.' . $domain ) ) === '.' . $domain ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static function get_all_with_pagination( $url, $depth = 0 ) {
+        if ( !self::is_facebook_url( $url ) || $depth > 100 ) {
+            return [];
+        }
+        $request = wp_safe_remote_get( $url );
 
         if ( is_wp_error( $request ) ) {
             return [];
@@ -31,7 +49,7 @@ class Disciple_Tools_Facebook_Api {
                 if ( !isset( $page['paging']['next'] ) ){
                     return $page['data'];
                 } else {
-                    $next_page = self::get_all_with_pagination( $page['paging']['next'] );
+                    $next_page = self::get_all_with_pagination( $page['paging']['next'], $depth + 1 );
                     return array_merge( $page['data'], $next_page );
                 }
             } else {
@@ -42,7 +60,10 @@ class Disciple_Tools_Facebook_Api {
 
     public static function get_page( $url ){
         update_option( 'dt_facebook_last_call', time() );
-        $request = wp_remote_get( $url, [ 'timeout' => 15 ] );
+        if ( !self::is_facebook_url( $url ) ) {
+            return new WP_Error( 'invalid_url', 'Not a Facebook URL' );
+        }
+        $request = wp_safe_remote_get( $url, [ 'timeout' => 15 ] );
 
         if ( is_wp_error( $request ) ) {
             return $request;

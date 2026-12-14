@@ -89,7 +89,7 @@ class Disciple_Tools_Facebook_Integration {
                             data: {
                                 action: 'dt-facebook-notice-dismiss',
                                 type: 'dt-facebook',
-                                //security: '<?php //echo esc_html( wp_create_nonce( 'wp_rest_dismiss' ) ) ?>//'
+                                security: '<?php echo esc_js( wp_create_nonce( 'dt-facebook-notice-dismiss' ) ) ?>'
                             }
                         })
                     });
@@ -99,6 +99,10 @@ class Disciple_Tools_Facebook_Integration {
     }
 
     public function dismiss_error() {
+        check_ajax_referer( 'dt-facebook-notice-dismiss', 'security' );
+        if ( !current_user_can( 'manage_dt' ) ) {
+            wp_die( '', '', 403 );
+        }
         update_option( 'dt_facebook_error', '' );
     }
 
@@ -137,8 +141,6 @@ class Disciple_Tools_Facebook_Integration {
                         ids
                     })
                     .then(response => {
-                        console.log(response);
-
                         const results_section = $('#data_request_id_search_results_section');
                         const results_tbody = $('#data_request_id_search_results');
                         results_section.fadeOut('fast', () => {
@@ -246,8 +248,6 @@ class Disciple_Tools_Facebook_Integration {
                                 post_id
                             })
                             .then(response => {
-                                console.log(response);
-
                                 if (response?.success) {
                                     message.fadeOut('slow');
                                     refresh_results($('#data_request_id_search_textarea').val().split('\n'));

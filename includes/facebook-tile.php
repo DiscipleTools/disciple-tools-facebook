@@ -123,7 +123,7 @@ class Disciple_Tools_Facebook_Tile {
                 jQuery(($) => {
                     <?php if ( isset( $facebook_data['last_message_at'] ) ) : ?>
                     $('.last_message_at').html(
-                        moment("<?php echo esc_html( $facebook_data['last_message_at'] ) ?>").format(
+                        moment("<?php echo esc_js( $facebook_data['last_message_at'] ) ?>").format(
                             "MMMM Do YYYY, h:mm:ss a"))
                     <?php endif; ?>
                 })

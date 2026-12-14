@@ -240,7 +240,7 @@ class Disciple_Tools_Facebook_Sync {
         foreach ( $conversation['participants']['data'] as $participant ) {
             if ( (string) $participant['id'] != $page_id ) {
                 $contact_id = self::update_or_create_contact( $participant, $conversation['updated_time'], $facebook_pages[$page_id], $conversation );
-                if ( $contact_id ){
+                if ( $contact_id && !is_wp_error( $contact_id ) ){
                     $facebook_pages = get_option( 'dt_facebook_pages', [] );
                     $facebook_pages[$page_id]['last_contact_id'] = $contact_id;
                     update_option( 'dt_facebook_pages', $facebook_pages );
@@ -270,16 +270,16 @@ class Disciple_Tools_Facebook_Sync {
         update_post_meta( $contact_id, 'facebook_profile_pic_checked', time() );
 
         $profile_url = 'https://graph.facebook.com/v' . Disciple_Tools_Facebook_Api::$facebook_api_version . '/' . rawurlencode( $page_scoped_id ) . '?fields=profile_pic&access_token=' . $page['access_token'];
-        $profile_response = wp_remote_get( $profile_url, [ 'timeout' => 15 ] );
+        $profile_response = wp_safe_remote_get( $profile_url, [ 'timeout' => 15 ] );
         if ( is_wp_error( $profile_response ) ){
             return;
         }
         $profile = json_decode( wp_remote_retrieve_body( $profile_response ), true );
-        if ( empty( $profile['profile_pic'] ) ){
+        if ( empty( $profile['profile_pic'] ) || !Disciple_Tools_Facebook_Api::is_facebook_url( $profile['profile_pic'] ) ){
             return;
         }
 
-        $image_response = wp_remote_get( $profile['profile_pic'], [ 'timeout' => 15 ] );
+        $image_response = wp_safe_remote_get( $profile['profile_pic'], [ 'timeout' => 15, 'limit_response_size' => 5 * MB_IN_BYTES ] );
         if ( is_wp_error( $image_response ) || wp_remote_retrieve_response_code( $image_response ) !== 200 ){
             return;
         }
@@ -449,7 +449,7 @@ class Disciple_Tools_Facebook_Sync {
 
                 self::dt_facebook_log_email( 'Creating a contact failed', 'The Facebook integration was not able to create a contact from Facebook. If this persists, please contact support.' );
             }
-            return $new_contact['ID'];
+            return is_wp_error( $new_contact ) ? $new_contact : $new_contact['ID'];
         }
     }
 
@@ -511,9 +511,7 @@ class Disciple_Tools_Facebook_Sync {
                 }
             }
             if ( !empty( $comments_to_add ) ){
-                $sql .= $comments_to_add;
-                $sql .= ';';
-                $sql = str_replace( ',;', ';', $sql ); // remove last comma
+                $sql .= rtrim( $comments_to_add, ',' ) . ';';
                 $insert_comments = $wpdb->query( $sql ); // @phpcs:ignore
                 if ( empty( $insert_comments ) || is_wp_error( $insert_comments ) ) {
                     return new WP_Error( __FUNCTION__, 'Failed to insert comments' );
