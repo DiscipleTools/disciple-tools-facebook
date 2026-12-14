@@ -77,7 +77,7 @@ class Disciple_Tools_Facebook_Tile {
                 return $section;
             }
             if ( isset( $contact['facebook_data'] ) ) {
-                $facebook_data = maybe_unserialize( $contact['facebook_data'] );
+                $facebook_data = dt_facebook_data( $contact['facebook_data'] );
             }
             ?>
 
@@ -123,7 +123,7 @@ class Disciple_Tools_Facebook_Tile {
                 jQuery(($) => {
                     <?php if ( isset( $facebook_data['last_message_at'] ) ) : ?>
                     $('.last_message_at').html(
-                        moment("<?php echo esc_html( $facebook_data['last_message_at'] ) ?>").format(
+                        moment("<?php echo esc_js( $facebook_data['last_message_at'] ) ?>").format(
                             "MMMM Do YYYY, h:mm:ss a"))
                     <?php endif; ?>
                 })

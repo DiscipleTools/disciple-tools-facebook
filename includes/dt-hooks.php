@@ -9,6 +9,8 @@ if ( !defined( 'ABSPATH' ) ) {
 
 add_filter( 'dt_search_extra_post_meta_fields', 'dt_add_fields_in_dt_search' );
 add_filter( 'dt_custom_fields_settings', 'dt_facebook_fields', 50, 2 );
+add_filter( 'dt_post_create_fields', 'dt_facebook_strip_facebook_data', 10, 2 );
+add_filter( 'dt_post_update_fields', 'dt_facebook_strip_facebook_data', 10, 2 );
 if ( ! wp_next_scheduled( 'daily_facebook_cron' ) ) {
     wp_schedule_event( strtotime( 'today 1am' ), 'daily', 'daily_facebook_cron' );
 }
@@ -23,6 +25,22 @@ function dt_facebook_cron_schedules( $schedules ) {
         );
     }
     return $schedules;
+}
+
+// Whether the Facebook sync is writing, the only writer allowed to set facebook_data
+function dt_facebook_sync_writing( ?bool $writing = null ): bool {
+    static $is_writing = false;
+    if ( $writing !== null ) {
+        $is_writing = $writing;
+    }
+    return $is_writing;
+}
+
+function dt_facebook_strip_facebook_data( $fields, $post_type = '' ) {
+    if ( $post_type === 'contacts' && is_array( $fields ) && !dt_facebook_sync_writing() ) {
+        unset( $fields['facebook_data'] );
+    }
+    return $fields;
 }
 
 function dt_add_fields_in_dt_search( $fields ){

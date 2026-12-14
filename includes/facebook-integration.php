@@ -89,7 +89,7 @@ class Disciple_Tools_Facebook_Integration {
                             data: {
                                 action: 'dt-facebook-notice-dismiss',
                                 type: 'dt-facebook',
-                                //security: '<?php //echo esc_html( wp_create_nonce( 'wp_rest_dismiss' ) ) ?>//'
+                                security: '<?php echo esc_js( wp_create_nonce( 'dt-facebook-notice-dismiss' ) ) ?>'
                             }
                         })
                     });
@@ -99,6 +99,10 @@ class Disciple_Tools_Facebook_Integration {
     }
 
     public function dismiss_error() {
+        check_ajax_referer( 'dt-facebook-notice-dismiss', 'security' );
+        if ( !current_user_can( 'manage_dt' ) ) {
+            wp_die( '', '', 403 );
+        }
         update_option( 'dt_facebook_error', '' );
     }
 
@@ -137,8 +141,6 @@ class Disciple_Tools_Facebook_Integration {
                         ids
                     })
                     .then(response => {
-                        console.log(response);
-
                         const results_section = $('#data_request_id_search_results_section');
                         const results_tbody = $('#data_request_id_search_results');
                         results_section.fadeOut('fast', () => {
@@ -159,7 +161,7 @@ class Disciple_Tools_Facebook_Integration {
                                     if ( item['ID'] && item['name'] && item['post_type'] ) {
                                         results_tbody.append(`
                                                 <tr>
-                                                    <td><a href="${url_root}${item['post_type']}/${item['ID']}" target="_blank">${ item['name'] }</a></td>
+                                                    <td><a href="${url_root}${item['post_type']}/${item['ID']}" target="_blank">${ jQuery('<div>').text(item['name']).html() }</a></td>
                                                     <td>${ item['app_scoped_ids'] ? Object.keys(item['app_scoped_ids']).join(', ') : '' }</td>
                                                     <td colspan="2" style="text-align: right;">
                                                         <button class="button data-request-id-search-action-but" data-action="del-data" data-post_type="${item['post_type']}" data-post_id="${item['ID']}">${ delete_data_label }</button>
@@ -246,8 +248,6 @@ class Disciple_Tools_Facebook_Integration {
                                 post_id
                             })
                             .then(response => {
-                                console.log(response);
-
                                 if (response?.success) {
                                     message.fadeOut('slow');
                                     refresh_results($('#data_request_id_search_textarea').val().split('\n'));
@@ -593,6 +593,7 @@ class Disciple_Tools_Facebook_Integration {
                         <form action="" method="post">
                             <input type="hidden" name="_wpnonce" id="_wpnonce"
                                    value="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>"/>
+                            <?php wp_nonce_field( 'dt_facebook_settings', 'dt_facebook_settings_nonce' ); ?>
                             <table id="facebook_pages" class="widefat striped">
                                 <thead>
                                 <tr>
@@ -754,8 +755,10 @@ class Disciple_Tools_Facebook_Integration {
      * Functions for the pages section of the Facebook settings
      */
     public function facebook_settings_functions() {
-        // Check noonce
-        if ( isset( $_POST['dt_app_form_noonce'] ) && !wp_verify_nonce( sanitize_key( $_POST['dt_app_form_noonce'] ), 'dt_app_form' ) ) {
+        if ( empty( $_POST ) ) {
+            return;
+        }
+        if ( !isset( $_POST['dt_facebook_settings_nonce'] ) || !wp_verify_nonce( sanitize_key( wp_unslash( $_POST['dt_facebook_settings_nonce'] ) ), 'dt_facebook_settings' ) ) {
             echo 'Are you cheating? Where did this form come from?';
 
             return;
@@ -771,6 +774,11 @@ class Disciple_Tools_Facebook_Integration {
             $get_historical_data = false;
             $facebook_pages      = get_option( 'dt_facebook_pages', [] );
             $dt_custom_lists     = dt_get_option( 'dt_site_custom_lists' );
+            $assignable_user_ids = array_map( 'intval', get_users( [
+                'role__in' => [ 'dispatcher', 'marketer', 'dt_admin' ],
+                'fields'   => 'ID',
+            ] ) );
+            $assignable_user_ids[] = (int) dt_get_base_user( true );
             foreach ( $facebook_pages as $id => $facebook_page ) {
                 //if sync contact checkbox is selected
                 $integrate = str_replace( ' ', '_', $facebook_page['id'] . '-integrate' );
@@ -806,7 +814,10 @@ class Disciple_Tools_Facebook_Integration {
                 //set the user new Facebook contacts should be assigned to.
                 $assign_to = str_replace( ' ', '_', $facebook_page['id'] . '-assign_new_contacts_to' );
                 if ( isset( $_POST[$assign_to] ) ){
-                    $facebook_pages[$id]['assign_to'] = sanitize_text_field( wp_unslash( $_POST[ $assign_to ] ) );
+                    $assign_to_id = (int) sanitize_text_field( wp_unslash( $_POST[ $assign_to ] ) );
+                    if ( in_array( $assign_to_id, $assignable_user_ids, true ) || $assign_to_id === (int) ( $facebook_page['assign_to'] ?? 0 ) ) {
+                        $facebook_pages[$id]['assign_to'] = (string) $assign_to_id;
+                    }
                 }
             }
             update_option( 'dt_facebook_pages', $facebook_pages );
@@ -842,9 +853,24 @@ class Disciple_Tools_Facebook_Integration {
      * Facebook Authentication
      */
 
-    // Generate authorization secret
-    public static function authorize_secret() {
-        return 'dt_auth_' . substr( md5( AUTH_KEY ? AUTH_KEY : get_bloginfo( 'url' ) ), 0, 10 );
+    // One-time OAuth state, bound to the admin who started the Facebook login
+    private static function create_oauth_state(): string {
+        $state = wp_generate_password( 32, false );
+        set_transient( 'dt_facebook_oauth_state_' . $state, get_current_user_id(), 15 * MINUTE_IN_SECONDS );
+        return $state;
+    }
+
+    // The admin who started the login, if the state is valid and this browser is logged in as them
+    private static function consume_oauth_state( $state ): int {
+        if ( !is_string( $state ) || !preg_match( '/^[A-Za-z0-9]{32}$/', $state ) ) {
+            return 0;
+        }
+        $user_id = (int) get_transient( 'dt_facebook_oauth_state_' . $state );
+        delete_transient( 'dt_facebook_oauth_state_' . $state );
+        if ( empty( $user_id ) || (int) wp_validate_auth_cookie( '', 'logged_in' ) !== $user_id || !user_can( $user_id, 'manage_dt' ) ) {
+            return 0;
+        }
+        return $user_id;
     }
 
     /**
@@ -897,12 +923,12 @@ class Disciple_Tools_Facebook_Integration {
 
         //get the access token
 
-        if ( isset( $get['state'] ) && strpos( $get['state'], $this->authorize_secret() ) !== false && isset( $get['code'] ) ) {
+        if ( isset( $get['state'], $get['code'] ) && is_string( $get['code'] ) && self::consume_oauth_state( $get['state'] ) ) {
             $url = 'https://graph.facebook.com/v' . $this->facebook_api_version . '/oauth/access_token';
-            $url .= '?client_id=' . get_option( 'disciple_tools_facebook_app_id' );
-            $url .= '&redirect_uri=' . $this->get_rest_url() . '/auth';
-            $url .= '&client_secret=' . get_option( 'disciple_tools_facebook_app_secret' );
-            $url .= '&code=' . $get['code'];
+            $url .= '?client_id=' . rawurlencode( get_option( 'disciple_tools_facebook_app_id' ) );
+            $url .= '&redirect_uri=' . rawurlencode( $this->get_rest_url() . '/auth' );
+            $url .= '&client_secret=' . rawurlencode( get_option( 'disciple_tools_facebook_app_secret' ) );
+            $url .= '&code=' . rawurlencode( $get['code'] );
 
             $request = wp_remote_get( $url );
             if ( is_wp_error( $request ) ) {
@@ -946,9 +972,9 @@ class Disciple_Tools_Facebook_Integration {
 
                 $url = 'https://facebook.com/v' . $this->facebook_api_version . '/dialog/oauth';
                 $url .= '?client_id=' . sanitize_key( $_POST['app_id'] );
-                $url .= '&redirect_uri=' . $this->get_rest_url() . '/auth';
+                $url .= '&redirect_uri=' . rawurlencode( $this->get_rest_url() . '/auth' );
                 $url .= '&scope=public_profile,read_insights,pages_messaging,pages_show_list,pages_read_engagement,pages_manage_metadata,read_page_mailboxes,business_management';
-                $url .= '&state=' . $this->authorize_secret();
+                $url .= '&state=' . self::create_oauth_state();
 
                 wp_redirect( $url );
                 exit;
@@ -1049,7 +1075,7 @@ class Disciple_Tools_Facebook_Integration {
             }
             foreach ( $to_delete as $row ){
                 DT_Posts::delete_post( 'contacts', $row['post_id'], false );
-                dt_write_log( $row );
+                dt_write_log( 'Deleted duplicate Facebook contact ' . $row['post_id'] );
             }
         }
         $dup_number_option = 0;

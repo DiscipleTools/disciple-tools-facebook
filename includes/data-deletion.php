@@ -121,15 +121,7 @@ class Disciple_Tools_Facebook_Data_Deletion {
     private static function find_contact_ids( string $user_id, string $app_id ): array {
         $post_ids = [];
         foreach ( dt_facebook_find_contacts_with_ids( [], $user_id, $app_id ) as $post ) {
-            $facebook_data = maybe_unserialize( get_post_meta( $post->ID, 'facebook_data', true ) );
-            if ( !is_array( $facebook_data ) ) {
-                continue;
-            }
-            $ids = array_merge(
-                array_values( (array) ( $facebook_data['app_scoped_ids'] ?? [] ) ),
-                (array) ( $facebook_data['page_scoped_ids'] ?? [] )
-            );
-            if ( in_array( $user_id, array_map( 'strval', $ids ), true ) ) {
+            if ( dt_facebook_contact_has_id( (int) $post->ID, $user_id ) ) {
                 $post_ids[] = (int) $post->ID;
             }
         }
