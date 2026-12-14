@@ -1075,7 +1075,7 @@ class Disciple_Tools_Facebook_Integration {
             }
             foreach ( $to_delete as $row ){
                 DT_Posts::delete_post( 'contacts', $row['post_id'], false );
-                dt_write_log( $row );
+                dt_write_log( 'Deleted duplicate Facebook contact ' . $row['post_id'] );
             }
         }
         $dup_number_option = 0;

@@ -444,8 +444,7 @@ class Disciple_Tools_Facebook_Sync {
                 dt_facebook_sync_writing( false );
             }
             if ( is_wp_error( $new_contact ) ){
-                dt_write_log( 'Facebook contact creation failure' );
-                dt_write_log( $fields );
+                dt_write_log( 'Facebook contact creation failure: ' . $new_contact->get_error_code() );
                 Disciple_Tools_Facebook_Api::save_log_message( $new_contact->get_error_message(), $new_contact->get_error_code() );
 
                 self::dt_facebook_log_email( 'Creating a contact failed', 'The Facebook integration was not able to create a contact from Facebook. If this persists, please contact support.' );
