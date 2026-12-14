@@ -37,8 +37,14 @@ function dt_facebook_find_contacts_with_ids( array $page_scoped_ids, ?string $ap
 
     global $wpdb;
     foreach ( $ids as $id ){
+        if ( !is_scalar( $id ) || (string) $id === '' ){
+            continue;
+        }
         $meta_query .= empty( $meta_query ) ? '' : ' OR ';
-        $meta_query .= "( meta_key = 'facebook_data' AND meta_value LIKE '%" . esc_sql( $id ) . "%' )";
+        $meta_query .= "( meta_key = 'facebook_data' AND meta_value LIKE '%" . esc_sql( $wpdb->esc_like( (string) $id ) ) . "%' )";
+    }
+    if ( empty( $meta_query ) ){
+        return [];
     }
 
     //phpcs:disable
@@ -52,6 +58,26 @@ function dt_facebook_find_contacts_with_ids( array $page_scoped_ids, ?string $ap
     ", OBJECT );
     //phpcs:enable
     return $posts;
+}
+
+/**
+ * The facebook_data value as stored by the sync. Values read through get_post_meta or DT_Posts are
+ * already unserialized, so anything that is not an array is not trusted and treated as empty.
+ */
+function dt_facebook_data( $value ): array {
+    return is_array( $value ) ? $value : [];
+}
+
+/**
+ * Whether the contact's stored page or app scoped ids exactly include $id.
+ */
+function dt_facebook_contact_has_id( int $post_id, string $id ): bool {
+    $facebook_data = dt_facebook_data( get_post_meta( $post_id, 'facebook_data', true ) );
+    $ids = array_merge(
+        array_values( (array) ( $facebook_data['app_scoped_ids'] ?? [] ) ),
+        (array) ( $facebook_data['page_scoped_ids'] ?? [] )
+    );
+    return in_array( $id, array_map( 'strval', $ids ), true );
 }
 
 function dt_facebook_delete_data( string $post_type, int $post_id, bool $check_permissions = true ): bool{

@@ -77,7 +77,7 @@ class Disciple_Tools_Facebook_Tile {
                 return $section;
             }
             if ( isset( $contact['facebook_data'] ) ) {
-                $facebook_data = maybe_unserialize( $contact['facebook_data'] );
+                $facebook_data = dt_facebook_data( $contact['facebook_data'] );
             }
             ?>
 

@@ -336,7 +336,9 @@ class Disciple_Tools_Facebook_Sync {
             return new WP_Error( 'app_id', 'missing app_id' );
         }
 
-        $contacts = dt_facebook_find_contacts_with_ids( $page_scoped_ids, $participant['id'], $app_id );
+        $contacts = array_values( array_filter( dt_facebook_find_contacts_with_ids( $page_scoped_ids, $participant['id'], $app_id ), function ( $contact_post ) use ( $participant ) {
+            return dt_facebook_contact_has_id( (int) $contact_post->ID, (string) $participant['id'] );
+        } ) );
 
         $contact_id   = null;
 
@@ -359,7 +361,7 @@ class Disciple_Tools_Facebook_Sync {
         $facebook_url = 'https://www.facebook.com/' . $participant['id'];
         if ( $contact_id ) {
             $contact                          = DT_Posts::get_post( 'contacts', $contact_id, true, false );
-            $facebook_data                    = maybe_unserialize( $contact['facebook_data'] ) ?? [];
+            $facebook_data                    = dt_facebook_data( $contact['facebook_data'] ?? [] );
             $initial_facebook_data = $facebook_data;
             $facebook_data['last_message_at'] = $updated_time;
 
@@ -403,7 +405,12 @@ class Disciple_Tools_Facebook_Sync {
             }
             $update['last_message_received'] = strtotime( $updated_time );
             if ( $facebook_data != $initial_facebook_data ) {
-                DT_Posts::update_post( 'contacts', $contact_id, $update, true, false );
+                dt_facebook_sync_writing( true );
+                try {
+                    DT_Posts::update_post( 'contacts', $contact_id, $update, true, false );
+                } finally {
+                    dt_facebook_sync_writing( false );
+                }
             }
             return $contact_id;
         } else {
@@ -429,7 +436,12 @@ class Disciple_Tools_Facebook_Sync {
             if ( isset( $page['assign_to'] ) ){
                 $fields['assigned_to'] = $page['assign_to'];
             }
-            $new_contact = DT_Posts::create_post( 'contacts', $fields, true, false );
+            dt_facebook_sync_writing( true );
+            try {
+                $new_contact = DT_Posts::create_post( 'contacts', $fields, true, false );
+            } finally {
+                dt_facebook_sync_writing( false );
+            }
             if ( is_wp_error( $new_contact ) ){
                 dt_write_log( 'Facebook contact creation failure' );
                 dt_write_log( $fields );
@@ -459,7 +471,7 @@ class Disciple_Tools_Facebook_Sync {
     );
 
     public static function update_facebook_messages_on_contact( $contact_id, $conversation, $participant_id ){
-        $facebook_data = maybe_unserialize( get_post_meta( $contact_id, 'facebook_data', true ) ) ?? [];
+        $facebook_data = dt_facebook_data( get_post_meta( $contact_id, 'facebook_data', true ) );
         $message_count = $conversation['message_count'];
         $number_of_messages = sizeof( $conversation['messages']['data'] );
         $saved_number = $facebook_data['message_count'] ?? 0;
@@ -470,7 +482,7 @@ class Disciple_Tools_Facebook_Sync {
             $all_convs = Disciple_Tools_Facebook_Api::get_all_with_pagination( $conversation['messages']['paging']['next'] );
             $messages = array_merge( $all_convs, $messages );
         }
-        $facebook_data = maybe_unserialize( get_post_meta( $contact_id, 'facebook_data', true ) ) ?? [];
+        $facebook_data = dt_facebook_data( get_post_meta( $contact_id, 'facebook_data', true ) );
         global $wpdb;
         $sql = "INSERT INTO $wpdb->comments (comment_post_ID, comment_author, comment_date, comment_date_gmt, comment_content, comment_approved, comment_type, comment_parent, user_id) VALUES ";
         $comments_to_add = '';
@@ -512,7 +524,7 @@ class Disciple_Tools_Facebook_Sync {
             }
 
             $message_ids = $facebook_data['message_ids'];
-            $facebook_data = maybe_unserialize( get_post_meta( $contact_id, 'facebook_data', true ) ) ?? [];
+            $facebook_data = dt_facebook_data( get_post_meta( $contact_id, 'facebook_data', true ) );
             $facebook_data['message_count'] = $message_count;
             $facebook_data['message_ids'] = $message_ids;
             update_post_meta( $contact_id, 'facebook_data', $facebook_data );
