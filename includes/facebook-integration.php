@@ -853,9 +853,24 @@ class Disciple_Tools_Facebook_Integration {
      * Facebook Authentication
      */
 
-    // Generate authorization secret
-    public static function authorize_secret() {
-        return 'dt_auth_' . substr( md5( AUTH_KEY ? AUTH_KEY : get_bloginfo( 'url' ) ), 0, 10 );
+    // One-time OAuth state, bound to the admin who started the Facebook login
+    private static function create_oauth_state(): string {
+        $state = wp_generate_password( 32, false );
+        set_transient( 'dt_facebook_oauth_state_' . $state, get_current_user_id(), 15 * MINUTE_IN_SECONDS );
+        return $state;
+    }
+
+    // The admin who started the login, if the state is valid and this browser is logged in as them
+    private static function consume_oauth_state( $state ): int {
+        if ( !is_string( $state ) || !preg_match( '/^[A-Za-z0-9]{32}$/', $state ) ) {
+            return 0;
+        }
+        $user_id = (int) get_transient( 'dt_facebook_oauth_state_' . $state );
+        delete_transient( 'dt_facebook_oauth_state_' . $state );
+        if ( empty( $user_id ) || (int) wp_validate_auth_cookie( '', 'logged_in' ) !== $user_id || !user_can( $user_id, 'manage_dt' ) ) {
+            return 0;
+        }
+        return $user_id;
     }
 
     /**
@@ -908,12 +923,12 @@ class Disciple_Tools_Facebook_Integration {
 
         //get the access token
 
-        if ( isset( $get['state'] ) && strpos( $get['state'], $this->authorize_secret() ) !== false && isset( $get['code'] ) ) {
+        if ( isset( $get['state'], $get['code'] ) && is_string( $get['code'] ) && self::consume_oauth_state( $get['state'] ) ) {
             $url = 'https://graph.facebook.com/v' . $this->facebook_api_version . '/oauth/access_token';
-            $url .= '?client_id=' . get_option( 'disciple_tools_facebook_app_id' );
-            $url .= '&redirect_uri=' . $this->get_rest_url() . '/auth';
-            $url .= '&client_secret=' . get_option( 'disciple_tools_facebook_app_secret' );
-            $url .= '&code=' . $get['code'];
+            $url .= '?client_id=' . rawurlencode( get_option( 'disciple_tools_facebook_app_id' ) );
+            $url .= '&redirect_uri=' . rawurlencode( $this->get_rest_url() . '/auth' );
+            $url .= '&client_secret=' . rawurlencode( get_option( 'disciple_tools_facebook_app_secret' ) );
+            $url .= '&code=' . rawurlencode( $get['code'] );
 
             $request = wp_remote_get( $url );
             if ( is_wp_error( $request ) ) {
@@ -957,9 +972,9 @@ class Disciple_Tools_Facebook_Integration {
 
                 $url = 'https://facebook.com/v' . $this->facebook_api_version . '/dialog/oauth';
                 $url .= '?client_id=' . sanitize_key( $_POST['app_id'] );
-                $url .= '&redirect_uri=' . $this->get_rest_url() . '/auth';
+                $url .= '&redirect_uri=' . rawurlencode( $this->get_rest_url() . '/auth' );
                 $url .= '&scope=public_profile,read_insights,pages_messaging,pages_show_list,pages_read_engagement,pages_manage_metadata,read_page_mailboxes,business_management';
-                $url .= '&state=' . $this->authorize_secret();
+                $url .= '&state=' . self::create_oauth_state();
 
                 wp_redirect( $url );
                 exit;
