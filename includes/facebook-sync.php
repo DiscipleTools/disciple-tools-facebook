@@ -461,10 +461,6 @@ class Disciple_Tools_Facebook_Sync {
     }
 
     public static $allowable_comment_tags = array(
-        'a' => array(
-            'href' => array(),
-            'title' => array()
-        ),
         'br' => array(),
         'em' => array(),
         'strong' => array(),
@@ -492,6 +488,8 @@ class Disciple_Tools_Facebook_Sync {
                 $saved_ids = $facebook_data['message_ids'] ?? [];
                 if ( !in_array( $message['id'], $saved_ids ) ){
                     $comment = wp_kses( $message['message'], self::$allowable_comment_tags );
+                    // Messages come from anyone, so "](" is broken up to keep the theme from rendering [text](url) as an image, link or mention
+                    $comment = str_replace( '](', '] (', $comment );
                     if ( empty( $comment ) ){
                         $comment = '[picture, sticker or emoji]';
                     }
