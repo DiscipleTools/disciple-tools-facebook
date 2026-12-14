@@ -593,6 +593,7 @@ class Disciple_Tools_Facebook_Integration {
                         <form action="" method="post">
                             <input type="hidden" name="_wpnonce" id="_wpnonce"
                                    value="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>"/>
+                            <?php wp_nonce_field( 'dt_facebook_settings', 'dt_facebook_settings_nonce' ); ?>
                             <table id="facebook_pages" class="widefat striped">
                                 <thead>
                                 <tr>
@@ -754,8 +755,10 @@ class Disciple_Tools_Facebook_Integration {
      * Functions for the pages section of the Facebook settings
      */
     public function facebook_settings_functions() {
-        // Check noonce
-        if ( isset( $_POST['dt_app_form_noonce'] ) && !wp_verify_nonce( sanitize_key( $_POST['dt_app_form_noonce'] ), 'dt_app_form' ) ) {
+        if ( empty( $_POST ) ) {
+            return;
+        }
+        if ( !isset( $_POST['dt_facebook_settings_nonce'] ) || !wp_verify_nonce( sanitize_key( wp_unslash( $_POST['dt_facebook_settings_nonce'] ) ), 'dt_facebook_settings' ) ) {
             echo 'Are you cheating? Where did this form come from?';
 
             return;
@@ -771,6 +774,11 @@ class Disciple_Tools_Facebook_Integration {
             $get_historical_data = false;
             $facebook_pages      = get_option( 'dt_facebook_pages', [] );
             $dt_custom_lists     = dt_get_option( 'dt_site_custom_lists' );
+            $assignable_user_ids = array_map( 'intval', get_users( [
+                'role__in' => [ 'dispatcher', 'marketer', 'dt_admin' ],
+                'fields'   => 'ID',
+            ] ) );
+            $assignable_user_ids[] = (int) dt_get_base_user( true );
             foreach ( $facebook_pages as $id => $facebook_page ) {
                 //if sync contact checkbox is selected
                 $integrate = str_replace( ' ', '_', $facebook_page['id'] . '-integrate' );
@@ -806,7 +814,10 @@ class Disciple_Tools_Facebook_Integration {
                 //set the user new Facebook contacts should be assigned to.
                 $assign_to = str_replace( ' ', '_', $facebook_page['id'] . '-assign_new_contacts_to' );
                 if ( isset( $_POST[$assign_to] ) ){
-                    $facebook_pages[$id]['assign_to'] = sanitize_text_field( wp_unslash( $_POST[ $assign_to ] ) );
+                    $assign_to_id = (int) sanitize_text_field( wp_unslash( $_POST[ $assign_to ] ) );
+                    if ( in_array( $assign_to_id, $assignable_user_ids, true ) || $assign_to_id === (int) ( $facebook_page['assign_to'] ?? 0 ) ) {
+                        $facebook_pages[$id]['assign_to'] = (string) $assign_to_id;
+                    }
                 }
             }
             update_option( 'dt_facebook_pages', $facebook_pages );
