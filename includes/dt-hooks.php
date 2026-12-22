@@ -11,6 +11,7 @@ add_filter( 'dt_search_extra_post_meta_fields', 'dt_add_fields_in_dt_search' );
 add_filter( 'dt_custom_fields_settings', 'dt_facebook_fields', 50, 2 );
 add_filter( 'dt_post_create_fields', 'dt_facebook_strip_facebook_data', 10, 2 );
 add_filter( 'dt_post_update_fields', 'dt_facebook_strip_facebook_data', 10, 2 );
+add_action( 'dt_contact_merged', 'dt_facebook_copy_facebook_data_on_merge', 10, 2 );
 if ( ! wp_next_scheduled( 'daily_facebook_cron' ) ) {
     wp_schedule_event( strtotime( 'today 1am' ), 'daily', 'daily_facebook_cron' );
 }
@@ -41,6 +42,36 @@ function dt_facebook_strip_facebook_data( $fields, $post_type = '' ) {
         unset( $fields['facebook_data'] );
     }
     return $fields;
+}
+
+// Adds the Facebook ids of the archived contact to the primary contact, so new messages go to the primary contact
+function dt_facebook_copy_facebook_data_on_merge( $primary_post_id, $archived_post_id ) {
+    $primary = get_post_meta( $primary_post_id, 'facebook_data', true );
+    $archived = get_post_meta( $archived_post_id, 'facebook_data', true );
+    if ( !is_array( $archived ) || empty( $archived ) ) {
+        return;
+    }
+    if ( !is_array( $primary ) || empty( $primary ) ) {
+        update_post_meta( $primary_post_id, 'facebook_data', wp_slash( $archived ) );
+        return;
+    }
+
+    $merged = $primary + $archived;
+    foreach ( [ 'page_scoped_ids', 'page_ids', 'names', 'links', 'message_ids' ] as $key ) {
+        $merged[$key] = array_values( array_unique( array_merge( (array) ( $primary[$key] ?? [] ), (array) ( $archived[$key] ?? [] ) ) ) );
+    }
+    // There is one app scoped id per app. The one of the archived contact is kept with the page scoped ids.
+    $primary_app_ids = (array) ( $primary['app_scoped_ids'] ?? [] );
+    $archived_app_ids = (array) ( $archived['app_scoped_ids'] ?? [] );
+    $merged['app_scoped_ids'] = $primary_app_ids + $archived_app_ids;
+    $merged['page_scoped_ids'] = array_values( array_unique( array_merge( $merged['page_scoped_ids'], array_values( array_diff( $archived_app_ids, $merged['app_scoped_ids'] ) ) ) ) );
+
+    if ( strtotime( $archived['last_message_at'] ?? '' ) > strtotime( $primary['last_message_at'] ?? '' ) ) {
+        $merged['last_message_at'] = $archived['last_message_at'];
+    }
+    // The count is of one conversation. Without it, the next sync compares the message ids.
+    unset( $merged['message_count'] );
+    update_post_meta( $primary_post_id, 'facebook_data', wp_slash( $merged ) );
 }
 
 function dt_add_fields_in_dt_search( $fields ){
