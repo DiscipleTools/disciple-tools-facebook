@@ -478,8 +478,10 @@ class Disciple_Tools_Facebook_Sync {
 
         if ( $message_count != $saved_number && $message_count > $number_of_messages && isset( $conversation['messages']['paging']['next'] ) ){
             dt_write_log( 'GETTING ALL FACEBOOK MESSAGES' );
-            $all_convs = Disciple_Tools_Facebook_Api::get_all_with_pagination( $conversation['messages']['paging']['next'] );
-            $messages = array_merge( $all_convs, $messages );
+            $all_convs = Disciple_Tools_Facebook_Api::get_all_with_pagination( $conversation['messages']['paging']['next'], 0, true );
+            if ( !is_wp_error( $all_convs ) ) {
+                $messages = array_merge( $all_convs, $messages );
+            }
         }
         $facebook_data = dt_facebook_data( get_post_meta( $contact_id, 'facebook_data', true ) );
         global $wpdb;

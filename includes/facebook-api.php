@@ -30,7 +30,8 @@ class Disciple_Tools_Facebook_Api {
         return false;
     }
 
-    public static function get_all_with_pagination( $url, $depth = 0 ) {
+    // With $keep_partial, an error on a later page returns the data loaded so far instead of the error.
+    public static function get_all_with_pagination( $url, $depth = 0, $keep_partial = false ) {
         if ( !self::is_facebook_url( $url ) || $depth > 100 ) {
             return [];
         }
@@ -49,7 +50,10 @@ class Disciple_Tools_Facebook_Api {
                 if ( !isset( $page['paging']['next'] ) ){
                     return $page['data'];
                 } else {
-                    $next_page = self::get_all_with_pagination( $page['paging']['next'], $depth + 1 );
+                    $next_page = self::get_all_with_pagination( $page['paging']['next'], $depth + 1, $keep_partial );
+                    if ( is_wp_error( $next_page ) ) {
+                        return $keep_partial ? $page['data'] : $next_page;
+                    }
                     return array_merge( $page['data'], $next_page );
                 }
             } else {
