@@ -180,6 +180,9 @@ class Disciple_Tools_Facebook_Sync {
             }
             return;
         }
+        if ( !isset( $conversations_page['data'] ) ){
+            return;
+        }
 
         $latest_conversation = $facebook_pages[$page_id]['latest_conversation'] ?? 0;
         $number_of_convs_to_save = 0;
@@ -191,7 +194,7 @@ class Disciple_Tools_Facebook_Sync {
         }
 
         $oldest_conversation = end( $conversations_page['data'] );
-        $oldest_updated_time = strtotime( $oldest_conversation['updated_time'] );
+        $oldest_updated_time = strtotime( $oldest_conversation['updated_time'] ?? '' );
         $facebook_pages[$page_id]['next_page'] = null;
         $new_latest_conversation = isset( $conversations_page['data'][0]['updated_time'] ) ? strtotime( $conversations_page['data'][0]['updated_time'] ) : 0;
         $new_latest_conversation_id = isset( $conversations_page['data'][0]['messages']['data'][0]['id'] ) ? $conversations_page['data'][0]['messages']['data'][0]['id'] : 0;
